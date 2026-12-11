@@ -120,27 +120,6 @@ spec:
         type: emptyDir
         mountPath: /opt/recipes/cookbook/static/django_js_reverse
 
-    # -- Enable and configure postgresql database subchart under this key. [[ref]](https://github.com/bitnami/charts/tree/master/bitnami/mariadb)
-    # @default -- See [values.yaml](./values.yaml)
-    postgresql:
-      enabled: true
-      # No longer used by the app: it moved to the CNPG cluster tandoor-pg (see
-      # cnpg-cluster.yaml). This subchart is kept running, on the unmaintained
-      # bitnamilegacy image (Bitnami withdrew the original tag), only as the
-      # rollback. Retire it by hand, with an explicit OK, then remove this whole
-      # block plus bootstrap.initdb.import / externalClusters in cnpg-cluster.yaml.
-      image:
-        repository: bitnamilegacy/postgresql
-        tag: 16.2.0-debian-11-r1
-      auth:
-        database: tandoor
-        postgresPassword: changeme
-      primary:
-        persistence:
-          enabled: true
-          storageClass: "nfs-client"
-          size: 8Gi
-
     podSecurityContext:
       # -- Run as `nobody` user
       runAsUser: 65534
