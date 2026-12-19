@@ -25,6 +25,18 @@
       "matchFileNames": [
         "clusters/dev/apps/**/helmrelease.yaml"
       ]
+    },
+    {
+      "matchPackageNames": [
+        "unifi-os-server"
+      ],
+      "matchManagers": [
+        "flux"
+      ],
+      "dependencyDashboardApproval": true,
+      "prBodyNotes": [
+        "\u26a0\ufe0f Check the chart's appVersion and image digest before merging. A chart bump can change the UniFi OS Server major version and its embedded Postgres, which needs a data check and a backup first (see the 0.2.19 / 6.0.24 incident, 2026-12-19)."
+      ]
     }
   ]
 }
