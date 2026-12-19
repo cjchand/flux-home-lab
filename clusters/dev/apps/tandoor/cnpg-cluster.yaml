@@ -1,8 +1,6 @@
 ---
-# Replacement for the Bitnami tandoor-postgresql subchart (bitnamilegacy image).
-# On first creation it imports the tandoor database from the old server
-# (externalClusters below); after that the bootstrap section is ignored. The
-# Bitnami DB stays up, untouched, as the rollback until it is retired by hand.
+# CloudNativePG cluster for Tandoor. Originally imported from the Bitnami
+# tandoor-postgresql subchart, which was retired 2026-12-05.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -38,19 +36,3 @@ spec:
       encoding: UTF8
       localeCollate: en_US.UTF-8
       localeCType: en_US.UTF-8
-      import:
-        type: microservice
-        databases:
-          - tandoor
-        source:
-          externalCluster: bitnami-tandoor
-  externalClusters:
-    - name: bitnami-tandoor
-      connectionParameters:
-        host: tandoor-postgresql.tandoor.svc.cluster.local
-        user: postgres
-        dbname: tandoor
-        sslmode: disable
-      password:
-        name: tandoor-postgresql
-        key: postgres-password

@@ -1,8 +1,6 @@
 ---
-# Replacement for the Bitnami teslamate-postgres-nfs release. On first creation
-# it imports the teslamate database from the old server (externalClusters
-# below); after that the bootstrap section is ignored. The Bitnami release stays
-# up, untouched, as the rollback until it is retired by hand.
+# CloudNativePG cluster for TeslaMate. Originally imported from the Bitnami
+# teslamate-postgres-nfs release, which was retired 2026-12-05.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -38,19 +36,3 @@ spec:
       encoding: UTF8
       localeCollate: en_US.UTF-8
       localeCType: en_US.UTF-8
-      import:
-        type: microservice
-        databases:
-          - teslamate
-        source:
-          externalCluster: bitnami-teslamate
-  externalClusters:
-    - name: bitnami-teslamate
-      connectionParameters:
-        host: teslamate-postgres-nfs-postgresql.teslamate.svc.cluster.local
-        user: postgres
-        dbname: teslamate
-        sslmode: disable
-      password:
-        name: teslamate-postgres
-        key: postgres_user_pass
