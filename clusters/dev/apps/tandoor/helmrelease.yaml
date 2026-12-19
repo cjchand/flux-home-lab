@@ -37,9 +37,13 @@ spec:
       # -- default timezone
       TIMEZONE: UTC
       SOCIAL_PROVIDERS: 
-      # The app talks to the CNPG cluster tandoor-pg. These override the values
-      # the chart derives from the (still enabled) Bitnami subchart below.
+      # The app talks to the CNPG cluster tandoor-pg. The chart only sets
+      # DB_ENGINE/POSTGRES_DB itself while its Bitnami postgresql subchart is
+      # enabled, so they must be explicit now that the subchart is gone;
+      # without DB_ENGINE Django silently falls back to SQLite.
+      DB_ENGINE: django.db.backends.postgresql
       POSTGRES_HOST: tandoor-pg-rw
+      POSTGRES_DB: tandoor
       POSTGRES_USER:
         secretKeyRef:
           name: tandoor-pg-app
