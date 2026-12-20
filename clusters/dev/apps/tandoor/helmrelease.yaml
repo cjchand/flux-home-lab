@@ -36,6 +36,11 @@ spec:
     env:
       # -- default timezone
       TIMEZONE: UTC
+      # Tandoor >= 2.7 defaults ALLOWED_HOSTS to empty and rejects every Host
+      # header (DisallowedHost -> HTTP 400) when DEBUG=0. The ingress terminates
+      # TLS, so login POSTs also need the https origin trusted.
+      ALLOWED_HOSTS: recipes.internal
+      CSRF_TRUSTED_ORIGINS: https://recipes.internal
       SOCIAL_PROVIDERS: 
       # The app talks to the CNPG cluster tandoor-pg. The chart only sets
       # DB_ENGINE/POSTGRES_DB itself while its Bitnami postgresql subchart is
