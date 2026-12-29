@@ -88,14 +88,19 @@ SELECT d.start_date, d.end_date, sp.latitude::float8, sp.longitude::float8
 FROM drivelog.drive_tags t
 JOIN public.drives d ON d.id = t.teslamate_drive_id
 LEFT JOIN public.positions sp ON sp.id = d.start_position_id
-WHERE t.driver_id = %s AND d.end_date IS NOT NULL
+WHERE t.source = 'teslamate' AND t.driver_id = %s AND d.end_date IS NOT NULL
+UNION ALL
+SELECT b.start_date, b.end_date, b.start_lat, b.start_lon
+FROM drivelog.drive_tags t
+JOIN drivelog.bouncie_trips b ON b.id = t.teslamate_drive_id
+WHERE t.source = 'bouncie' AND t.driver_id = %s
 """
 
 
 def fetch_student_drives(conn, student_id: int) -> list[tuple]:
     """All student-tagged drives (all cars, no date window): (start, end, lat, lon)."""
     with conn.cursor() as cur:
-        cur.execute(_LIFETIME_SQL, (student_id,))
+        cur.execute(_LIFETIME_SQL, (student_id, student_id))
         rows = cur.fetchall()
     conn.commit()
     return rows
@@ -161,7 +166,7 @@ def week_view(conn, settings: Settings, week_start: date, car_id: int | None,
 
     by_day: dict[date, DayView] = {}
     buckets: dict[date, list[int]] = {}
-    first_min: dict[int, int] = {}  # drive id -> minutes falling on its start date
+    first_min: dict[tuple[str, int], int] = {}  # (source, drive id) -> minutes on its start date
     for r in rows:
         day_m, night_m = _split(r.start_utc, r.end_utc, r.start_lat, r.start_lon, settings)
         local_start = r.start_utc.replace(tzinfo=timezone.utc).astimezone(tz)
@@ -170,7 +175,7 @@ def week_view(conn, settings: Settings, week_start: date, car_id: int | None,
         if dv.tag == "student":
             pieces = _day_pieces(r.start_utc, r.end_utc, r.start_lat, r.start_lon, settings)
             _add(buckets, pieces)
-            first_min[r.id] = pieces[0][1] + pieces[0][2]
+            first_min[(r.source, r.id)] = pieces[0][1] + pieces[0][2]
 
     for d in by_day.values():
         dm, nm = buckets.get(d.local_date, (0, 0))
@@ -179,7 +184,7 @@ def week_view(conn, settings: Settings, week_start: date, car_id: int | None,
         remaining = d.counted_min
         for x in d.drives:  # allocate the capped minutes chronologically
             if x.tag == "student":
-                x.counts_min = min(first_min[x.row.id], remaining)
+                x.counts_min = min(first_min[(x.row.source, x.row.id)], remaining)
                 remaining -= x.counts_min
     # Progress cards are cumulative over all cars/weeks; the table stays week-scoped.
     summary = lifetime_totals(conn, settings, ids["student"])

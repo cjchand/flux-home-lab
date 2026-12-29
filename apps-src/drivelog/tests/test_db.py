@@ -186,3 +186,17 @@ def test_list_cars_includes_bouncie_car(conn):
     _add_trip(conn)
     _add_trip(conn, key="b-2", start="2026-11-01 16:00", end="2026-11-01 16:10")
     assert db.list_cars(conn) == [(1, "Sparky"), (2, "Red Rocket"), (1000, "Toby car")]
+
+
+def test_lifetime_includes_bouncie(conn):
+    from zoneinfo import ZoneInfo
+
+    from drivelog import service
+    from drivelog.config import Settings
+    settings = Settings("h", 5432, "d", "u", "p", ZoneInfo("America/Chicago"), "Toby",
+                        30, 10, 30.27, -97.74)
+    toby = _driver_id(conn, "Toby")
+    tid = _add_trip(conn)  # 14:00-14:30 UTC = 08:00 CST, daytime, 30 min
+    assert service.lifetime_totals(conn, settings, toby).counted_total_min == 0
+    db.set_tag(conn, "bouncie", tid, toby)
+    assert service.lifetime_totals(conn, settings, toby).counted_total_min == 30

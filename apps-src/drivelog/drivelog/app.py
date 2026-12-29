@@ -95,12 +95,15 @@ def index(request: Request, week: str | None = None, car: str | None = None,
 
 @app.post("/tag")
 def tag(drive_id: int = Form(...), driver: str = Form(...), week: str = Form(""),
-        car: str = Form(""), view_driver: str = Form("all"), conn=Depends(get_conn)):
+        car: str = Form(""), view_driver: str = Form("all"), source: str = Form("teslamate"),
+        conn=Depends(get_conn)):
     if driver not in ("student", "me", "none"):
         return JSONResponse({"error": "bad driver"}, status_code=422)
+    if source not in ("teslamate", "bouncie"):
+        return JSONResponse({"error": "bad source"}, status_code=422)
     ids = service.get_driver_ids(conn)
     try:
-        db.set_tag(conn, drive_id, ids.get(driver))
+        db.set_tag(conn, source, drive_id, ids.get(driver))
     except Exception:
         conn.rollback()
         raise

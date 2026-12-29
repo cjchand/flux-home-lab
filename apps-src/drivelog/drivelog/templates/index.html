@@ -107,10 +107,11 @@
       <tr class="daygrp"><td colspan="7">{{ d.local_date.strftime("%a · %b %-d") }}
         {%- if d.counted_min %} — {{ d.counted_min|dur }} counted{% if d.raw_min != d.counted_min %} (drove {{ d.raw_min|dur }}){% endif %}{% endif %}</td></tr>
       {% for x in d.drives %}
-      <tr class="{{ 'on' if x.tag == 'student' }}" data-drive="{{ x.row.id }}">
+      <tr class="{{ 'on' if x.tag == 'student' }}" data-drive="{{ x.row.id }}" data-source="{{ x.row.source }}">
         <td>
           <form class="segform" method="post" action="/tag">
             <input type="hidden" name="drive_id" value="{{ x.row.id }}">
+            <input type="hidden" name="source" value="{{ x.row.source }}">
             <input type="hidden" name="week" value="{{ v.week_start }}">
             <input type="hidden" name="car" value="{{ car if car else '' }}">
             <input type="hidden" name="view_driver" value="{{ driver }}">
@@ -121,7 +122,7 @@
         </td>
         <td>{{ x.local_start.strftime("%b %-d") }}</td>
         <td>{{ x.local_start.strftime("%-I:%M %p") }}</td>
-        <td>{{ x.total_min|dur }}{% if x.row.car_name %}<div class="muted" style="font-size:12px">{{ x.row.car_name }}</div>{% endif %}</td>
+        <td>{{ x.total_min|dur }}{% if x.row.car_name %}<div class="muted" style="font-size:12px">{{ x.row.car_name }}{% if x.row.source != "teslamate" %} · {{ x.row.source|capitalize }}{% endif %}</div>{% endif %}</td>
         <td>
           {% if x.day_min %}<span class="pill pd">{{ x.day_min|dur }} day</span>{% endif %}
           {% if x.night_min %}<span class="pill pn">{{ x.night_min|dur }} night</span>{% endif %}
