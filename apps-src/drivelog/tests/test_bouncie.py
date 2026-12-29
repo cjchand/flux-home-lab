@@ -160,3 +160,15 @@ def test_normalize_unparseable_gps_does_not_drop_trip():
     bad = [{**FIXTURE[0], "gps": "_p~iF~ps|U_ulLnnqC_mqN"}]  # polyline, not geojson
     t = normalize_trips(bad, None)[0]
     assert t.start_lat is None and t.trip_key == FIXTURE[0]["transactionId"]
+
+
+def test_normalize_skips_malformed_trip_and_keeps_the_rest():
+    good = FIXTURE[0]
+    bad = [
+        {"endTime": "2026-01-01T10:00:00.000Z", "startTime": "2026-01-01T09:00:00.000Z"},  # no id
+        {"transactionId": "x", "startTime": "not a date", "endTime": "2026-01-01T10:00:00.000Z"},
+        {"transactionId": "y", "endTime": "2026-01-01T10:00:00.000Z"},  # no startTime
+        "garbage",
+    ]
+    from drivelog.bouncie import normalize_trips
+    assert [t.trip_key for t in normalize_trips(bad + [good], None)] == [good["transactionId"]]

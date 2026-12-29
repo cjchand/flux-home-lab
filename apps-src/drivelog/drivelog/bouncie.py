@@ -1,5 +1,6 @@
 """Bouncie API client: OAuth refresh (rotating tokens), vehicles, week-windowed trips."""
 import json
+import logging
 import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -14,6 +15,7 @@ WINDOW = timedelta(days=6)  # the API rejects ranges of a week or more
 # so a trip straddling a window edge matches neither window unless windows overlap.
 OVERLAP = timedelta(hours=12)
 _FMT = "%Y-%m-%dT%H:%M:%SZ"
+log = logging.getLogger("drivelog.bouncie")
 
 
 @dataclass
@@ -124,20 +126,29 @@ def _label(point: tuple[float, float] | None) -> str | None:
 
 
 def normalize_trips(payload: list[dict], car_name: str | None) -> list[Trip]:
-    """Completed trips only. A trip whose location can't be read is kept without coordinates."""
+    """Completed trips only. A trip whose location can't be read is kept without coordinates.
+
+    A trip that can't be normalized at all (missing id, bad timestamp) is logged and
+    skipped, so one malformed record can't block every later sync.
+    """
     out = []
     for t in payload:
-        if not t.get("endTime"):
-            continue
-        first, last = _end_points(t.get("gps"))
-        out.append(Trip(
-            trip_key=t["transactionId"],
-            start_utc=_utc_naive(t["startTime"]),
-            end_utc=_utc_naive(t["endTime"]),
-            start_lat=first[0] if first else None,
-            start_lon=first[1] if first else None,
-            start_label=_label(first),
-            end_label=_label(last),
-            car_name=car_name,
-        ))
+        try:
+            if not t.get("endTime"):
+                continue
+            first, last = _end_points(t.get("gps"))
+            out.append(Trip(
+                trip_key=t["transactionId"],
+                start_utc=_utc_naive(t["startTime"]),
+                end_utc=_utc_naive(t["endTime"]),
+                start_lat=first[0] if first else None,
+                start_lon=first[1] if first else None,
+                start_label=_label(first),
+                end_label=_label(last),
+                car_name=car_name,
+            ))
+        except (AttributeError, KeyError, TypeError, ValueError):
+            # Log only the trip id: raw trips carry the device IMEI.
+            tid = t.get("transactionId") if isinstance(t, dict) else None
+            log.warning("skipping malformed Bouncie trip %r", tid)
     return out
