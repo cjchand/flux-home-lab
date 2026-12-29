@@ -40,7 +40,7 @@ def client(monkeypatch):
     monkeypatch.setattr(db, "fetch_drives", lambda c, s, e, car: [D1, D2])
     monkeypatch.setattr(service, "fetch_student_drives", lambda c, sid: LIFETIME)
     monkeypatch.setattr(db, "list_cars", lambda c: [(1, "Sparky")])
-    monkeypatch.setattr(db, "set_tag", lambda c, d, v: calls.append((d, v)))
+    monkeypatch.setattr(db, "set_tag", lambda c, s, d, v: calls.append((s, d, v)))
     monkeypatch.setattr(service, "get_driver_ids",
                         lambda c: {"none": None, "student": 7, "me": 8})
     appmod.app.dependency_overrides[appmod.get_conn] = lambda: FakeConn()
@@ -72,9 +72,9 @@ def test_tag_persists_and_redirects(client):
                                   "week": "2026-11-08", "car": "", "view_driver": "all"})
     assert r.status_code == 303
     assert r.headers["location"].startswith("/?week=2026-11-08")
-    assert client.calls == [(2, 7)]
+    assert client.calls == [("teslamate", 2, 7)]
     client.post("/tag", data={"drive_id": "2", "driver": "none", "week": "2026-11-08"})
-    assert client.calls[-1] == (2, None)
+    assert client.calls[-1] == ("teslamate", 2, None)
 
 
 def test_driver_control_replaces_counts_me_button(client):
@@ -164,3 +164,50 @@ def test_midnight_spanning_drive_counts_on_both_dates(monkeypatch):
     assert v.totals.counted_total_min == 90  # 60 + 30, not capped to 60
     assert v.totals.days_logged == 2
     assert v.week_totals.counted_total_min == 90
+
+
+def test_tag_post_passes_source(client):
+    client.post("/tag", data={"drive_id": "9", "driver": "student", "source": "bouncie",
+                              "week": "2026-11-08"})
+    assert client.calls == [("bouncie", 9, 7)]
+
+
+def test_tag_post_rejects_unknown_source(client):
+    r = client.post("/tag", data={"drive_id": "9", "driver": "student", "source": "nope"})
+    assert r.status_code == 422 and client.calls == []
+
+
+def test_row_form_carries_source(client):
+    r = client.get("/?week=2026-11-08")
+    d1 = r.text.split('data-drive="1"')[1].split("</tr>")[0]
+    assert 'name="source" value="teslamate"' in d1
+
+
+def test_same_id_across_sources_not_conflated(monkeypatch):
+    # equal row.id, different source, same day: 45 + 30 min -> 75 raw, cap 60
+    a = drive(1, datetime(2026, 11, 11, 16, 0), datetime(2026, 11, 11, 16, 45), driver_id=7)
+    b = db.DriveRow(1, datetime(2026, 11, 11, 17, 0), datetime(2026, 11, 11, 17, 30), 30, 1000,
+                    "Toby car", 30.27, -97.74, "Home", "School", 7, "bouncie")
+    monkeypatch.setattr(db, "fetch_drives", lambda c, s, e, car: [a, b])
+    monkeypatch.setattr(db, "list_cars", lambda c: [])
+    monkeypatch.setattr(service, "fetch_student_drives", lambda c, sid: [])
+    monkeypatch.setattr(service, "get_driver_ids", lambda c: {"none": None, "student": 7, "me": 8})
+    from datetime import date
+    v = service.week_view(FakeConn(), SETTINGS, date(2026, 11, 8), None)
+    counts = [(x.row.source, x.counts_min) for x in v.days[0].drives]
+    assert counts == [("teslamate", 45), ("bouncie", 15)]
+    assert v.days[0].counted_min == 60
+
+
+def test_bouncie_drive_without_coords_uses_home_fallback(monkeypatch):
+    # 20:00-21:00 CST = after dusk at home -> all night, even with no start coordinates
+    d = db.DriveRow(4, datetime(2026, 11, 13, 2, 0), datetime(2026, 11, 13, 3, 0), 60, 1000,
+                    "Toby car", None, None, "Unknown", "Unknown", 7, "bouncie")
+    monkeypatch.setattr(db, "fetch_drives", lambda c, s, e, car: [d])
+    monkeypatch.setattr(db, "list_cars", lambda c: [])
+    monkeypatch.setattr(service, "fetch_student_drives", lambda c, sid: [])
+    monkeypatch.setattr(service, "get_driver_ids", lambda c: {"none": None, "student": 7, "me": 8})
+    from datetime import date
+    v = service.week_view(FakeConn(), SETTINGS, date(2026, 11, 8), None)
+    x = v.days[0].drives[0]
+    assert (x.day_min, x.night_min) == (0, 60)

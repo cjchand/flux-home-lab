@@ -9,10 +9,11 @@ dependencies = [
     "psycopg[binary]>=3",
     "astral",
     "python-multipart",
+    "httpx",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "httpx"]
+dev = ["pytest"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
