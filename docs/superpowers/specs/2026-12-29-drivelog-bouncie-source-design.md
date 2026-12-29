@@ -43,9 +43,9 @@ Teslamate only sees the Teslas, so drivelog needs a second drive source.
 - Missing coordinates: fall back to the existing home-coordinate default for
   the day/night split.
 - Auth: Bouncie OAuth app registered by the user. One manual authorization
-  yields a refresh token, stored as a Sealed Secret. The job refreshes the
-  access token each run and persists any rotated refresh token (location of
-  that persistence is for the builder, since a sealed secret is read-only).
+  yields the first refresh token, stored as a Sealed Secret seed. The refresh token
+  rotates, so each run reads the current one from `drivelog.settings`
+  (`bouncie_refresh_token`, falling back to the seed) and writes the new one back.
 - Backfill: first run pulls as much history as the API allows. Later runs pull
   a rolling window (about 7 days) and upsert.
 - Failure handling: a failed run logs and exits non-zero. The next hourly run
@@ -53,9 +53,25 @@ Teslamate only sees the Teslas, so drivelog needs a second drive source.
 - Tests: pure-function tests for trip normalization and the tag migration, plus
   a fake-Bouncie sync test, matching the existing pytest style.
 
-## Unknowns to verify (Bouncie docs did not render during research)
-- Exact trips endpoint, date-range limit, fields (start coords, timezone).
-- Token lifetime and whether the refresh token rotates.
+## Verified against the live API (2026-12-29)
+- Auth: OAuth authorization-code flow. `POST https://auth.bouncie.com/oauth/token`
+  with JSON `{client_id, client_secret, grant_type, code, redirect_uri}`. The portal's
+  **Client secret** goes in `client_secret` (the "API key" is not a bearer token: 401).
+  Redirect URI `http://localhost:8080/callback` is accepted; nothing serves it.
+- Response: `access_token` (1 h, `expires_in: 3600`), `refresh_token`, `token_type`.
+- Refresh: same endpoint, `grant_type=refresh_token`. **The refresh token rotates on
+  every refresh**, so each run must persist the new one (in `drivelog.settings`).
+- API calls: `Authorization: <access_token>` with **no** `Bearer` prefix.
+- `GET https://api.bouncie.dev/v1/vehicles` -> list of `{model{make,name,year}, nickName,
+  standardEngine, vin, imei, stats{...}}`.
+- `GET https://api.bouncie.dev/v1/trips`: `imei` required; `gps-format`, `starts-after`,
+  `ends-before` (ISO-8601 UTC) optional; start/end must be **within one week of each
+  other** (400 otherwise), so backfill walks week-sized windows.
+
+## Still unverified
+- Trip object field names and where the start coordinates come from. The car had no
+  trips yet (tracker just activated), so the response was `[]`. Task 4 normalization
+  waits for the first real trip.
 - How far back history goes.
 
 ## Left to the builder
