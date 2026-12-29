@@ -184,13 +184,15 @@ def get_setting(conn: psycopg.Connection, key: str) -> str | None:
     return row[0] if row else None
 
 
-def set_setting(conn: psycopg.Connection, key: str, value: str) -> None:
+def set_settings(conn: psycopg.Connection, values: dict[str, str]) -> None:
+    """Upsert several settings in ONE transaction (all or nothing)."""
     with conn.cursor() as cur:
-        cur.execute(
-            "INSERT INTO drivelog.settings (key, value) VALUES (%s, %s) "
-            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
-            (key, value),
-        )
+        for key, value in values.items():
+            cur.execute(
+                "INSERT INTO drivelog.settings (key, value) VALUES (%s, %s) "
+                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+                (key, value),
+            )
     conn.commit()
 
 

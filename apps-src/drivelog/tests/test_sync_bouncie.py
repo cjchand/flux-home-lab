@@ -120,3 +120,24 @@ def test_requires_exactly_one_vehicle_unless_imei_chosen(conn):
     chosen = BouncieSettings("drivelog", "s", "http://localhost:8080/callback", 1000, imei="b")
     sync_bouncie.run(conn, FakeClient(vehicles=two), chosen, NOW)
     assert _count(conn, "SELECT count(*) FROM drivelog.bouncie_trips WHERE car_name = 'B'") == 3
+
+
+class CountingConn:
+    """Proxy that counts commits, to prove the token and its seed are saved atomically."""
+
+    def __init__(self, conn):
+        self._conn, self.commits = conn, 0
+
+    def commit(self):
+        self.commits += 1
+        self._conn.commit()
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+
+def test_refresh_token_and_seed_are_saved_in_one_commit(conn):
+    counting = CountingConn(conn)
+    sync_bouncie.save_refresh_token(counting, "rotated", "seed1")
+    assert counting.commits == 1
+    assert sync_bouncie.resolve_refresh_token(conn, "seed1") == "rotated"

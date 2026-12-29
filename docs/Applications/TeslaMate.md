@@ -57,6 +57,12 @@ sealed `refresh-token` is only a seed: the live token is kept in `drivelog.setti
 3. Reseal the returned `refresh_token` as `refresh-token` in `sealed-secret-bouncie.yaml`. The job sees the
    changed seed and uses it instead of the stored token.
 
+**First rollout order (matters once):** the CronJob is committed with `suspend: true`. Its first run migrates
+`drivelog.drive_tags` to a `(source, id)` key, which the previous app image cannot work with. So: (1) merge and let
+the `drivelog` image build finish, (2) `kubectl -n teslamate rollout restart deploy/drivelog` and wait for the
+**second** pod (Flux restarts it twice), (3) confirm `https://drivelog.internal` loads and a tag click works,
+(4) open a PR setting `suspend: false`.
+
 **Run a sync now:** `kubectl -n teslamate create job --from=cronjob/drivelog-bouncie-sync bouncie-manual`,
 then `kubectl -n teslamate logs job/bouncie-manual`. A run that fails exits non-zero; the next hourly
 run catches up (each run re-reads from the latest stored trip, at most 30 days back).

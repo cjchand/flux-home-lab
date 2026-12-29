@@ -19,8 +19,7 @@ def resolve_refresh_token(conn, seed: str) -> str:
 
 
 def save_refresh_token(conn, token: str, seed: str) -> None:
-    db.set_setting(conn, TOKEN_KEY, token)
-    db.set_setting(conn, SEED_KEY, seed)
+    db.set_settings(conn, {TOKEN_KEY: token, SEED_KEY: seed})  # one commit: never token without seed
 
 
 def _since(conn, now: datetime) -> datetime:
