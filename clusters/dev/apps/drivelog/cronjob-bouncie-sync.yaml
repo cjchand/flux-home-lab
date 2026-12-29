@@ -1,0 +1,70 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: drivelog-bouncie-sync
+  namespace: teslamate
+  labels:
+    app: drivelog
+spec:
+  # Hourly (at :07). Pulls Toby's Bouncie trips into the drivelog schema.
+  schedule: "7 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels:
+            app: drivelog
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: sync
+              image: ghcr.io/cjchand/drivelog:latest
+              imagePullPolicy: Always
+              command: ["python", "-m", "drivelog.sync_bouncie"]
+              env:
+                # Same database wiring as the drivelog Deployment.
+                - name: DRIVELOG_DB_HOST
+                  value: teslamate-pg-rw
+                - name: DRIVELOG_DB_PORT
+                  value: "5432"
+                - name: DRIVELOG_DB_NAME
+                  value: teslamate
+                - name: DRIVELOG_DB_USER
+                  value: teslamate
+                - name: DRIVELOG_DB_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: teslamate-pg-app
+                      key: password
+                - name: DRIVELOG_TZ
+                  value: America/Chicago
+                - name: DRIVELOG_STUDENT_NAME
+                  value: Toby
+                - name: DRIVELOG_HOME_LAT
+                  value: "33.1186"
+                - name: DRIVELOG_HOME_LON
+                  value: "-96.6773"
+                # Bouncie OAuth app. refresh-token is only the SEED: Bouncie rotates it on
+                # every refresh, so the live token is kept in drivelog.settings. To
+                # re-authorize, reseal a new refresh-token here (the job notices the change).
+                - name: DRIVELOG_BOUNCIE_CLIENT_ID
+                  valueFrom:
+                    secretKeyRef: {name: drivelog-bouncie, key: client-id}
+                - name: DRIVELOG_BOUNCIE_CLIENT_SECRET
+                  valueFrom:
+                    secretKeyRef: {name: drivelog-bouncie, key: client-secret}
+                - name: DRIVELOG_BOUNCIE_REFRESH_TOKEN
+                  valueFrom:
+                    secretKeyRef: {name: drivelog-bouncie, key: refresh-token}
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 200m
+                  memory: 256Mi

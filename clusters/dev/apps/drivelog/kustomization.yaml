@@ -4,3 +4,5 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingress.yaml
+  - cronjob-bouncie-sync.yaml
+  - sealed-secret-bouncie.yaml
