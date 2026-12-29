@@ -5,3 +5,7 @@ clusters/dev/apps/frigate/secret-frigate.yaml
 .superpowers/
 
 __pycache__/
+
+# editor swap files
+*.swp
+.*.sw?
