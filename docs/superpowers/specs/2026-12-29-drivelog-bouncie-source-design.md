@@ -68,11 +68,16 @@ Teslamate only sees the Teslas, so drivelog needs a second drive source.
   `ends-before` (ISO-8601 UTC) optional; start/end must be **within one week of each
   other** (400 otherwise), so backfill walks week-sized windows.
 
-## Still unverified
-- Trip object field names and where the start coordinates come from. The car had no
-  trips yet (tracker just activated), so the response was `[]`. Task 4 normalization
-  waits for the first real trip.
-- How far back history goes.
+## From the Bouncie API spec (docs, not yet seen on a real trip)
+- Trip fields: `transactionId` (unique key), `startTime`/`endTime` (ISO UTC), `timeZone`,
+  `distance` (miles), `gps` (encoded as `gps-format` = `geojson` | `polyline`), `imei`.
+  There are no separate start coordinates: we request `geojson` and read the first point.
+- History goes back to 2020-05-21. Refresh tokens expire if unused (hourly sync keeps ours alive).
+- Initial backfill: 30 days (the car is new), not "all history".
+
+## Still unverified (first real trip)
+- Exact GeoJSON shape of `gps` (assumed LineString, coordinates `[lon, lat]`; a string or an
+  object are both handled; anything unparseable falls back to home coordinates).
 
 ## Left to the builder
 Module layout, CronJob manifest details (schedule, concurrencyPolicy: Forbid),

@@ -1,0 +1,38 @@
+[
+  {
+    "transactionId": "000000000000001-1767225600-202601",
+    "imei": "000000000000001", "timeZone": "America/Chicago",
+    "startTime": "2026-01-01T14:00:00.000Z", "endTime": "2026-01-01T14:30:00.000Z",
+    "distance": 12.5, "hardBrakingCount": 0, "hardAccelerationCount": 0,
+    "startOdometer": 100.0, "endOdometer": 112.5, "averageSpeed": 25, "maxSpeed": 55,
+    "fuelConsumed": 0.5, "totalIdleDuration": 60,
+    "gps": {"type": "LineString", "coordinates": [[-96.5, 33.1], [-96.6, 33.2], [-96.7, 33.3]]}
+  },
+  {
+    "transactionId": "000000000000001-1767225601-202601",
+    "imei": "000000000000001", "timeZone": "America/Chicago",
+    "startTime": "2026-01-02T05:40:00.000Z", "endTime": "2026-01-02T06:20:00.000Z",
+    "distance": 8.0, "hardBrakingCount": 1, "hardAccelerationCount": 0,
+    "startOdometer": 112.5, "endOdometer": 120.5, "averageSpeed": 20, "maxSpeed": 45,
+    "fuelConsumed": 0.3, "totalIdleDuration": 30,
+    "gps": "{\"type\":\"LineString\",\"coordinates\":[[-96.5,33.1],[-96.4,33.0]]}"
+  },
+  {
+    "transactionId": "000000000000001-1767225602-202601",
+    "imei": "000000000000001", "timeZone": "America/Chicago",
+    "startTime": "2026-01-03T14:00:00.000Z", "endTime": "2026-01-03T14:10:00.000Z",
+    "distance": 1.0, "hardBrakingCount": 0, "hardAccelerationCount": 0,
+    "startOdometer": 120.5, "endOdometer": 121.5, "averageSpeed": 10, "maxSpeed": 25,
+    "fuelConsumed": 0.1, "totalIdleDuration": 0,
+    "gps": ""
+  },
+  {
+    "transactionId": "000000000000001-1767225603-202601",
+    "imei": "000000000000001", "timeZone": "America/Chicago",
+    "startTime": "2026-01-03T15:00:00.000Z", "endTime": null,
+    "distance": 0, "hardBrakingCount": 0, "hardAccelerationCount": 0,
+    "startOdometer": 121.5, "endOdometer": 121.5, "averageSpeed": 0, "maxSpeed": 0,
+    "fuelConsumed": 0, "totalIdleDuration": 0,
+    "gps": {"type": "LineString", "coordinates": [[-96.5, 33.1]]}
+  }
+]

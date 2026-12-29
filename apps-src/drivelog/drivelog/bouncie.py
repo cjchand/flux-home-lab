@@ -1,4 +1,5 @@
 """Bouncie API client: OAuth refresh (rotating tokens), vehicles, week-windowed trips."""
+import json
 import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -68,7 +69,7 @@ class BouncieClient:
         return self._get("/vehicles")
 
     def trips_raw(self, imei: str, start: datetime, end: datetime,
-                  gps_format: str = "polyline") -> list[dict]:
+                  gps_format: str = "geojson") -> list[dict]:
         """Raw trip dicts for [start, end), fetched in windows the API accepts."""
         out: list[dict] = []
         cur = start.astimezone(timezone.utc)
@@ -81,3 +82,55 @@ class BouncieClient:
             }))
             cur = nxt
         return out
+
+
+@dataclass
+class Trip:
+    trip_key: str
+    start_utc: datetime  # naive UTC, like Teslamate
+    end_utc: datetime
+    start_lat: float | None
+    start_lon: float | None
+    start_label: str | None
+    end_label: str | None
+    car_name: str | None
+
+
+def _utc_naive(value: str) -> datetime:
+    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
+
+
+def _end_points(gps) -> tuple[tuple[float, float] | None, tuple[float, float] | None]:
+    """First and last (lat, lon) of a GeoJSON LineString (dict or JSON string), else (None, None)."""
+    try:
+        geo = json.loads(gps) if isinstance(gps, str) else gps
+        coords = geo["coordinates"]
+        (lon0, lat0), (lon1, lat1) = coords[0][:2], coords[-1][:2]
+        return (float(lat0), float(lon0)), (float(lat1), float(lon1))
+    except (TypeError, ValueError, KeyError, IndexError):
+        return None, None
+
+
+def _label(point: tuple[float, float] | None) -> str | None:
+    return f"{point[0]:.4f}, {point[1]:.4f}" if point else None
+
+
+def normalize_trips(payload: list[dict], car_name: str | None) -> list[Trip]:
+    """Completed trips only. A trip whose location can't be read is kept without coordinates."""
+    out = []
+    for t in payload:
+        if not t.get("endTime"):
+            continue
+        first, last = _end_points(t.get("gps"))
+        out.append(Trip(
+            trip_key=t["transactionId"],
+            start_utc=_utc_naive(t["startTime"]),
+            end_utc=_utc_naive(t["endTime"]),
+            start_lat=first[0] if first else None,
+            start_lon=first[1] if first else None,
+            start_label=_label(first),
+            end_label=_label(last),
+            car_name=car_name,
+        ))
+    return out

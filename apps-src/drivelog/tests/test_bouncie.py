@@ -95,3 +95,48 @@ def test_token_endpoint_failure_raises_and_does_not_rotate():
     with pytest.raises(httpx.HTTPStatusError):
         client.vehicles()
     assert rotated == []
+
+
+FIXTURE = json.load(open(__import__("pathlib").Path(__file__).parent / "fixtures" / "bouncie_trips.json"))
+
+
+def test_normalize_skips_in_progress_trip():
+    from drivelog.bouncie import normalize_trips
+    keys = [t.trip_key for t in normalize_trips(FIXTURE, "Toby car")]
+    assert keys == [FIXTURE[0]["transactionId"], FIXTURE[1]["transactionId"], FIXTURE[2]["transactionId"]]
+
+
+def test_normalize_converts_to_naive_utc_and_reads_first_point():
+    from drivelog.bouncie import normalize_trips
+    t = normalize_trips(FIXTURE, "Toby car")[0]
+    assert t.start_utc == datetime(2026, 1, 1, 14, 0) and t.end_utc == datetime(2026, 1, 1, 14, 30)
+    assert t.start_utc.tzinfo is None
+    assert (t.start_lat, t.start_lon) == (33.1, -96.5)  # geojson is [lon, lat]
+    assert (t.start_label, t.end_label) == ("33.1000, -96.5000", "33.3000, -96.7000")
+    assert t.car_name == "Toby car"
+
+
+def test_normalize_accepts_geojson_as_string():
+    from drivelog.bouncie import normalize_trips
+    t = normalize_trips(FIXTURE, None)[1]
+    assert (t.start_lat, t.start_lon) == (33.1, -96.5)
+
+
+def test_normalize_missing_coordinates_gives_none():
+    from drivelog.bouncie import normalize_trips
+    t = normalize_trips(FIXTURE, None)[2]
+    assert (t.start_lat, t.start_lon, t.start_label, t.end_label) == (None, None, None, None)
+
+
+def test_normalize_keeps_midnight_crossing_trip_whole():
+    from drivelog.bouncie import normalize_trips
+    # 2026-01-02 05:40-06:20 UTC = Jan 1 23:40 CST -> Jan 2 00:20 CST
+    t = normalize_trips(FIXTURE, None)[1]
+    assert (t.end_utc - t.start_utc) == timedelta(minutes=40)
+
+
+def test_normalize_unparseable_gps_does_not_drop_trip():
+    from drivelog.bouncie import normalize_trips
+    bad = [{**FIXTURE[0], "gps": "_p~iF~ps|U_ulLnnqC_mqN"}]  # polyline, not geojson
+    t = normalize_trips(bad, None)[0]
+    assert t.start_lat is None and t.trip_key == FIXTURE[0]["transactionId"]
