@@ -8,11 +8,9 @@ metadata:
 spec:
   # Hourly (at :07). Pulls Toby's Bouncie trips into the drivelog schema.
   schedule: "7 * * * *"
-  # SHIPPED SUSPENDED on purpose. The first run migrates drivelog.drive_tags (new primary key),
-  # which breaks the OLD app image: tag clicks 500 and Bouncie tags collide with Teslamate ids.
-  # Roll out in order: image built -> `kubectl -n teslamate rollout restart deploy/drivelog`
-  # (Flux restarts it twice; wait for the second pod) -> THEN set suspend: false in git.
-  suspend: true
+  # Enabled after the rollout: drivelog image built and the Deployment restarted onto the
+  # source-keyed drive_tags schema (the first run migrates it; the OLD image can't use it).
+  suspend: false
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
