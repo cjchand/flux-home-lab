@@ -60,6 +60,7 @@ def run(conn, client, settings: BouncieSettings, now: datetime) -> int:
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # its INFO lines include the device IMEI
     try:
         settings, bouncie = Settings.from_env(), BouncieSettings.from_env()
         seed = os.environ["DRIVELOG_BOUNCIE_REFRESH_TOKEN"]
