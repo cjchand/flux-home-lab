@@ -10,6 +10,9 @@ import httpx
 AUTH_URL = "https://auth.bouncie.com/oauth/token"
 API_URL = "https://api.bouncie.dev/v1"
 WINDOW = timedelta(days=6)  # the API rejects ranges of a week or more
+# Bouncie matches a trip only if it starts after `starts-after` AND ends before `ends-before`,
+# so a trip straddling a window edge matches neither window unless windows overlap.
+OVERLAP = timedelta(hours=12)
 _FMT = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -72,18 +75,20 @@ class BouncieClient:
 
     def trips_raw(self, imei: str, start: datetime, end: datetime,
                   gps_format: str = "geojson") -> list[dict]:
-        """Raw trip dicts for [start, end), fetched in windows the API accepts."""
-        out: list[dict] = []
+        """Raw trip dicts for [start, end), fetched in overlapping windows the API accepts."""
+        seen: dict[str, dict] = {}
         cur = start.astimezone(timezone.utc)
         end = end.astimezone(timezone.utc)
-        while cur < end:
+        while True:
             nxt = min(cur + WINDOW, end)
-            out.extend(self._get("/trips", {
+            for t in self._get("/trips", {
                 "imei": imei, "gps-format": gps_format,
                 "starts-after": cur.strftime(_FMT), "ends-before": nxt.strftime(_FMT),
-            }))
-            cur = nxt
-        return out
+            }):
+                seen.setdefault(t["transactionId"], t)
+            if nxt >= end:
+                return list(seen.values())
+            cur = nxt - OVERLAP
 
 
 @dataclass

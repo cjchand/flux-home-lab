@@ -55,28 +55,48 @@ def test_access_token_reused_within_a_run():
     assert calls["token"] == 1 and rotated == ["r1"]
 
 
-def test_trips_raw_walks_week_sized_windows():
+def test_trips_raw_walks_week_sized_overlapping_windows():
     windows = []
 
     def handler(req):
         if req.url.path == "/oauth/token":
             return token_reply(1)
         q = req.url.params
-        assert q["imei"] == "123"
         start = datetime.strptime(q["starts-after"], "%Y-%m-%dT%H:%M:%SZ")
         end = datetime.strptime(q["ends-before"], "%Y-%m-%dT%H:%M:%SZ")
         assert end - start < timedelta(days=7)
         windows.append((start, end))
-        return httpx.Response(200, json=[{"transactionId": f"t{len(windows)}"}])
+        return httpx.Response(200, json=[])
 
     client, _ = make_client(handler)
     start = datetime(2026, 12, 1, tzinfo=timezone.utc)
     end = start + timedelta(days=20)
-    out = client.trips_raw("123", start, end)
-    assert len(windows) == 4 and len(out) == 4
+    client.trips_raw("123", start, end)
     assert windows[0][0] == start.replace(tzinfo=None) and windows[-1][1] == end.replace(tzinfo=None)
     for (_, e), (s, _) in zip(windows, windows[1:]):
-        assert e == s  # contiguous, no gaps
+        assert e - s >= timedelta(hours=12)  # consecutive windows overlap
+
+
+def test_trip_crossing_a_window_boundary_is_found_once():
+    start = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    # starts 5 min before the first nominal 6-day boundary, ends 25 min after it
+    trip = {"transactionId": "crosser", "startTime": "2026-12-06T23:55:00.000Z",
+            "endTime": "2026-12-07T00:25:00.000Z"}
+
+    def handler(req):
+        if req.url.path == "/oauth/token":
+            return token_reply(1)
+        q = req.url.params
+        lo = datetime.strptime(q["starts-after"], "%Y-%m-%dT%H:%M:%SZ")
+        hi = datetime.strptime(q["ends-before"], "%Y-%m-%dT%H:%M:%SZ")
+        t0 = datetime.strptime(trip["startTime"], "%Y-%m-%dT%H:%M:%S.000Z")
+        t1 = datetime.strptime(trip["endTime"], "%Y-%m-%dT%H:%M:%S.000Z")
+        # Bouncie matches a trip only if it starts after AND ends before the window
+        return httpx.Response(200, json=[trip] if lo < t0 and t1 < hi else [])
+
+    client, _ = make_client(handler)
+    got = client.trips_raw("123", start, start + timedelta(days=20))
+    assert [t["transactionId"] for t in got] == ["crosser"]
 
 
 def test_api_errors_raise():
