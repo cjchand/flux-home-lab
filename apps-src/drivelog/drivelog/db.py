@@ -174,3 +174,60 @@ def get_tags(conn: psycopg.Connection, source: str, drive_ids: Iterable[int]) ->
         rows = cur.fetchall()
     conn.commit()
     return {int(d): int(v) for d, v in rows}
+
+
+def get_setting(conn: psycopg.Connection, key: str) -> str | None:
+    with conn.cursor() as cur:
+        cur.execute("SELECT value FROM drivelog.settings WHERE key = %s", (key,))
+        row = cur.fetchone()
+    conn.commit()
+    return row[0] if row else None
+
+
+def set_setting(conn: psycopg.Connection, key: str, value: str) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO drivelog.settings (key, value) VALUES (%s, %s) "
+            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+            (key, value),
+        )
+    conn.commit()
+
+
+def latest_bouncie_end(conn: psycopg.Connection) -> datetime | None:
+    """Latest stored trip end as an aware UTC datetime, or None if there are no trips."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT max(end_date) FROM drivelog.bouncie_trips")
+        (end,) = cur.fetchone()
+    conn.commit()
+    return end.replace(tzinfo=timezone.utc) if end else None
+
+
+def upsert_bouncie_trips(conn: psycopg.Connection, trips, car_id: int, student_id: int) -> int:
+    """Upsert trips by trip_key; tag a trip as the student only when first inserted.
+
+    Does not commit: the caller owns the transaction. Returns the number of new trips.
+    """
+    new = 0
+    with conn.cursor() as cur:
+        for t in trips:
+            cur.execute(
+                "INSERT INTO drivelog.bouncie_trips (trip_key, car_id, car_name, start_date, end_date,"
+                " start_lat, start_lon, start_label, end_label) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                "ON CONFLICT (trip_key) DO UPDATE SET car_name = EXCLUDED.car_name,"
+                " start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date,"
+                " start_lat = EXCLUDED.start_lat, start_lon = EXCLUDED.start_lon,"
+                " start_label = EXCLUDED.start_label, end_label = EXCLUDED.end_label "
+                "RETURNING id, (xmax = 0)",
+                (t.trip_key, car_id, t.car_name, t.start_utc, t.end_utc,
+                 t.start_lat, t.start_lon, t.start_label, t.end_label),
+            )
+            trip_id, inserted = cur.fetchone()
+            if inserted:
+                new += 1
+                cur.execute(
+                    "INSERT INTO drivelog.drive_tags (source, teslamate_drive_id, driver_id) "
+                    "VALUES ('bouncie', %s, %s) ON CONFLICT DO NOTHING",
+                    (trip_id, student_id),
+                )
+    return new

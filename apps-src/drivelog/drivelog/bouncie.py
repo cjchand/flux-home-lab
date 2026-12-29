@@ -19,6 +19,7 @@ class BouncieSettings:
     client_secret: str
     redirect_uri: str
     car_id: int = 1000
+    imei: str | None = None
 
     @classmethod
     def from_env(cls) -> "BouncieSettings":
@@ -28,6 +29,7 @@ class BouncieSettings:
             client_secret=e["DRIVELOG_BOUNCIE_CLIENT_SECRET"],
             redirect_uri=e.get("DRIVELOG_BOUNCIE_REDIRECT_URI", "http://localhost:8080/callback"),
             car_id=int(e.get("DRIVELOG_BOUNCIE_CAR_ID", "1000")),
+            imei=e.get("DRIVELOG_BOUNCIE_IMEI") or None,
         )
 
 
