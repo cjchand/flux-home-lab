@@ -44,9 +44,11 @@ spec:
         cpu: 500m
         memory: 512Mi
 
-    # Service configuration
+    # Service configuration. Chart 43 moved Service spec fields (including type)
+    # under service.spec; a top-level service.type now fails schema validation.
     service:
-      type: LoadBalancer
+      spec:
+        type: LoadBalancer
 
     # HTTP->HTTPS redirect.
     #
