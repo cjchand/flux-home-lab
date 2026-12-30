@@ -135,6 +135,8 @@ def normalize_trips(payload: list[dict], car_name: str | None) -> list[Trip]:
     for t in payload:
         try:
             if not t.get("endTime"):
+                # Still open; a later run picks it up once Bouncie closes it. Id only (IMEI).
+                log.info("skipping Bouncie trip %r: still open (no endTime yet)", t.get("transactionId"))
                 continue
             first, last = _end_points(t.get("gps"))
             out.append(Trip(

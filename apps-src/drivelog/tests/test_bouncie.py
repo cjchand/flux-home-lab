@@ -172,3 +172,13 @@ def test_normalize_skips_malformed_trip_and_keeps_the_rest():
     ]
     from drivelog.bouncie import normalize_trips
     assert [t.trip_key for t in normalize_trips(bad + [good], None)] == [good["transactionId"]]
+
+
+def test_normalize_logs_open_trip_that_is_skipped(caplog):
+    from drivelog.bouncie import normalize_trips
+    open_trip = {**FIXTURE[0], "transactionId": "open-1", "endTime": None}
+    with caplog.at_level("INFO", logger="drivelog.bouncie"):
+        assert normalize_trips([open_trip], None) == []
+    msgs = [r.getMessage() for r in caplog.records]
+    assert any("open-1" in m and "still open" in m for m in msgs)
+    assert not any(open_trip["imei"] in m for m in msgs)  # never log the device IMEI
