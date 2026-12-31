@@ -1,0 +1,45 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: spegel
+  namespace: spegel
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: spegel
+      version: "0.8.3"
+      sourceRef:
+        kind: HelmRepository
+        name: spegel
+        namespace: spegel
+  values:
+    # Spegel is a peer-to-peer image mirror: each node serves the image layers
+    # it already holds to the other nodes, so a pod rescheduled to another node
+    # pulls over the LAN instead of from the registry. If no peer has a layer,
+    # containerd falls back to the upstream registry as before. Spegel keeps no
+    # copy of its own and retains nothing beyond what kubelet GC leaves on each node.
+    spegel:
+      # microk8s keeps containerd under /var/snap/microk8s, not the upstream paths
+      # the chart defaults to. Spegel mounts these from the host.
+      containerdSock: /var/snap/microk8s/common/run/containerd.sock
+      containerdContentPath: /var/snap/microk8s/common/var/lib/containerd/io.containerd.content.v1.content
+      containerdRegistryConfigPath: /var/snap/microk8s/current/args/certs.d
+      # Keep any hosts.toml microk8s already ships (e.g. for the local registry
+      # addon); Spegel prepends its mirror entry instead of replacing the file.
+      prependExisting: true
+      # Registries the cluster actually pulls from.
+      mirroredRegistries:
+        - https://docker.io
+        - https://ghcr.io
+        - https://quay.io
+        - https://registry.k8s.io
+      # Never serve mutable :latest tags from a peer. drivelog and the DNS report
+      # job use ghcr.io/cjchand/*:latest, and a peer could hand back a stale build.
+      registryFilters:
+        - ".*:latest$"
+
+    serviceMonitor:
+      enabled: true
+      labels:
+        release: prometheus
