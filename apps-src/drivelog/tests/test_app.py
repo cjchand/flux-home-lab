@@ -211,3 +211,17 @@ def test_bouncie_drive_without_coords_uses_home_fallback(monkeypatch):
     v = service.week_view(FakeConn(), SETTINGS, date(2026, 11, 8), None)
     x = v.days[0].drives[0]
     assert (x.day_min, x.night_min) == (0, 60)
+
+
+def test_counts_column_gives_night_priority_over_earlier_day_driving(monkeypatch):
+    from datetime import date
+    # 2026-11-11 CST: 12:00-13:00 day (60 min), then 20:00-20:30 night (30 min)
+    day = drive(1, datetime(2026, 11, 11, 18, 0), datetime(2026, 11, 11, 19, 0), driver_id=7)
+    night = drive(2, datetime(2026, 11, 12, 2, 0), datetime(2026, 11, 12, 2, 30), driver_id=7)
+    monkeypatch.setattr(db, "fetch_drives", lambda c, s, e, car: [day, night])
+    monkeypatch.setattr(db, "list_cars", lambda c: [])
+    monkeypatch.setattr(service, "get_driver_ids",
+                        lambda c: {"none": None, "student": 7, "me": 8})
+    monkeypatch.setattr(service, "fetch_student_drives", lambda c, sid: [])
+    v = service.week_view(FakeConn(), SETTINGS, date(2026, 11, 8), None)
+    assert [(x.row.id, x.counts_min) for x in v.days[0].drives] == [(1, 30), (2, 30)]

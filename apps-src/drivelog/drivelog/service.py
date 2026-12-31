@@ -166,7 +166,7 @@ def week_view(conn, settings: Settings, week_start: date, car_id: int | None,
 
     by_day: dict[date, DayView] = {}
     buckets: dict[date, list[int]] = {}
-    first_min: dict[tuple[str, int], int] = {}  # (source, drive id) -> minutes on its start date
+    first_split: dict[tuple[str, int], tuple[int, int]] = {}  # (source, id) -> (day, night) on start date
     for r in rows:
         day_m, night_m = _split(r.start_utc, r.end_utc, r.start_lat, r.start_lon, settings)
         local_start = r.start_utc.replace(tzinfo=timezone.utc).astimezone(tz)
@@ -175,17 +175,20 @@ def week_view(conn, settings: Settings, week_start: date, car_id: int | None,
         if dv.tag == "student":
             pieces = _day_pieces(r.start_utc, r.end_utc, r.start_lat, r.start_lon, settings)
             _add(buckets, pieces)
-            first_min[(r.source, r.id)] = pieces[0][1] + pieces[0][2]
+            first_split[(r.source, r.id)] = pieces[0][1:]
 
     for d in by_day.values():
         dm, nm = buckets.get(d.local_date, (0, 0))
         cd, cn = totals.cap_one_day(dm, nm, CAP_MIN)
         d.counted_min, d.raw_min = cd + cn, dm + nm
-        remaining = d.counted_min
-        for x in d.drives:  # allocate the capped minutes chronologically
+        day_left, night_left = cd, cn  # night goes to night driving, whenever it happened
+        for x in d.drives:  # within each kind, allocate chronologically
             if x.tag == "student":
-                x.counts_min = min(first_min[(x.row.source, x.row.id)], remaining)
-                remaining -= x.counts_min
+                day_m, night_m = first_split[(x.row.source, x.row.id)]
+                day_used, night_used = min(day_m, day_left), min(night_m, night_left)
+                x.counts_min = day_used + night_used
+                day_left -= day_used
+                night_left -= night_used
     # Progress cards are cumulative over all cars/weeks; the table stays week-scoped.
     summary = lifetime_totals(conn, settings, ids["student"])
     week_summary = _summarize(buckets)
