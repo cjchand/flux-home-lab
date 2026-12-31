@@ -10,6 +10,7 @@ resources:
   - homepage/
   - loki/
   - metallb/
+  - spegel/
   - prometheus/
   - tandoor/
   - teslamate/
