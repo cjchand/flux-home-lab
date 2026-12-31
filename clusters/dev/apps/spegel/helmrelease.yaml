@@ -8,10 +8,10 @@ spec:
   chart:
     spec:
       chart: spegel
-      # Requires containerd 2.1 (microk8s 1.35). 0.7.0 dropped containerd 1.7 and 2.0
-      # support; 0.8.0 requires containerd 2.2 or later (microk8s 1.36).
-      # renovate.json caps updates below 0.8.0; lift it once the nodes run microk8s 1.36.
-      version: "0.7.4"
+      # Requires containerd 2.2 or later (microk8s 1.36) and Kubernetes 1.35+: the
+      # chart's Service sets trafficDistribution PreferSameNode, which older API
+      # servers reject. No Renovate cap: this is the current line.
+      version: "0.8.3"
       sourceRef:
         kind: HelmRepository
         name: spegel

@@ -28,18 +28,6 @@
     },
     {
       "matchPackageNames": [
-        "spegel"
-      ],
-      "matchManagers": [
-        "flux"
-      ],
-      "allowedVersions": "<0.8.0",
-      "prBodyNotes": [
-        "Spegel 0.8.0+ needs containerd 2.2+ and Kubernetes 1.35+. Do not raise this cap until the nodes run microk8s 1.36 (containerd 2.2+) (see the comment in clusters/dev/apps/spegel/helmrelease.yaml)."
-      ]
-    },
-    {
-      "matchPackageNames": [
         "unifi-os-server"
       ],
       "matchManagers": [
