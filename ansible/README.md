@@ -74,6 +74,17 @@ Then run the upgrade:
 ansible-playbook playbooks/upgrade-microk8s.yml
 ```
 
+Before each step run the pre-flight (holds snap refresh, checks disk and node
+health, takes a dqlite backup, prints the containerd version per node):
+
+```bash
+ansible-playbook playbooks/preflight-microk8s-upgrade.yml -K
+ansible-playbook playbooks/upgrade-microk8s.yml -K
+```
+
+The full 1.33 -> 1.36 sequence, with per-step checks and rollback notes, is in
+`docs/superpowers/plans/2026-12-31-microk8s-1.36-upgrade.md`.
+
 ### Bootstrap New Node
 
 Set up a fresh node (does not join to cluster):

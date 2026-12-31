@@ -1,0 +1,128 @@
+---
+# Pre-flight for a microk8s upgrade. Run this before EVERY channel step in
+# upgrade-microk8s.yml; see docs/superpowers/plans/2026-12-31-microk8s-1.36-upgrade.md.
+#
+# What it does:
+#   1. Refuses to continue unless all nodes are Ready and every node tracks the
+#      same channel (a half-upgraded cluster must be finished or rolled back
+#      before starting another step).
+#   2. Holds snap auto-refresh on every node (dqlite needs 2 of 3 nodes; snapd
+#      refreshing all three on its own timer takes quorum down).
+#   3. Checks free disk space (the new snap revision is unpacked next to the
+#      old one, and the image store stays put).
+#   4. Takes a dqlite backup (`microk8s dbctl backup`) on the primary and
+#      fetches it to ansible/backups/ on the machine running Ansible.
+#   5. Prints the containerd version each node runs, so before/after is on record.
+#
+# Needs sudo:  ansible-playbook playbooks/preflight-microk8s-upgrade.yml -K
+#
+# The dbctl backup task has NOT been run against this cluster yet. If its flags
+# differ on your snap revision, run `sudo microk8s dbctl backup --help` and
+# adjust, or take the backup by hand and re-run with -e skip_backup=true.
+
+- name: Pre-flight checks for microk8s upgrade
+  hosts: microk8s
+  become: yes
+  vars:
+    skip_backup: false
+    min_free_gb: 20
+  tasks:
+    - name: Get tracked channel
+      ansible.builtin.shell: snap info microk8s | grep -E '^tracking:' | awk '{print $2}'
+      register: tracked
+      changed_when: false
+
+    - name: Get running containerd version
+      # Read from the snap's own binary so this works even if the daemon is down.
+      ansible.builtin.shell: /snap/microk8s/current/bin/containerd --version | awk '{print $3}'
+      register: containerd_version
+      changed_when: false
+
+    - name: Get free disk space on / (GiB)
+      ansible.builtin.shell: df --output=avail -BG / | tail -1 | tr -dc 0-9
+      register: free_gb
+      changed_when: false
+
+    - name: Show node state
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: channel {{ tracked.stdout }},
+          containerd {{ containerd_version.stdout }}, {{ free_gb.stdout }} GiB free
+
+    - name: Require enough free disk
+      ansible.builtin.assert:
+        that: free_gb.stdout | int >= min_free_gb
+        fail_msg: "{{ inventory_hostname }} has {{ free_gb.stdout }} GiB free; need {{ min_free_gb }}."
+
+    - name: Require all nodes on the same channel
+      ansible.builtin.assert:
+        that: tracked.stdout == hostvars[groups['microk8s'][0]].tracked.stdout
+        fail_msg: >-
+          {{ inventory_hostname }} tracks {{ tracked.stdout }} but
+          {{ groups['microk8s'][0] }} tracks
+          {{ hostvars[groups['microk8s'][0]].tracked.stdout }}. Finish the previous
+          step on every node before starting the next.
+
+    - name: Check whether snap refresh is already held
+      ansible.builtin.shell: snap list microk8s | tail -1
+      register: snap_line
+      changed_when: false
+
+    - name: Hold snap auto-refresh for microk8s
+      ansible.builtin.command: snap refresh --hold microk8s
+      when: "'held' not in snap_line.stdout"
+
+- name: Cluster-level pre-flight (primary node)
+  hosts: microk8s_primary
+  become: yes
+  vars:
+    skip_backup: false
+    backup_dir: /var/backups/microk8s
+  tasks:
+    - name: Count Ready nodes
+      ansible.builtin.shell:
+        cmd: set -o pipefail && microk8s kubectl get nodes --no-headers | grep -c ' Ready'
+      args:
+        executable: /bin/bash
+      register: ready_count
+      changed_when: false
+      failed_when: ready_count.stdout | int < groups['microk8s'] | length
+
+    - name: List pods that are not Running or Completed
+      ansible.builtin.shell:
+        cmd: >-
+          microk8s kubectl get pods -A --no-headers
+          --field-selector=status.phase!=Running,status.phase!=Succeeded
+      register: unhealthy_pods
+      changed_when: false
+
+    - name: Show unhealthy pods (resolve or accept these before continuing)
+      ansible.builtin.debug:
+        msg: "{{ unhealthy_pods.stdout_lines | default([]) or ['none'] }}"
+
+    - name: Create backup directory
+      ansible.builtin.file:
+        path: "{{ backup_dir }}"
+        state: directory
+        mode: "0700"
+      when: not skip_backup
+
+    - name: Back up the dqlite datastore
+      ansible.builtin.command: "microk8s dbctl backup -o {{ backup_dir }}/dbctl-{{ ansible_date_time.iso8601_basic_short }}"
+      when: not skip_backup
+      register: dbctl_backup
+      changed_when: true
+
+    - name: Find the newest backup file
+      ansible.builtin.find:
+        paths: "{{ backup_dir }}"
+        patterns: "dbctl-*"
+      register: backups
+      when: not skip_backup
+
+    - name: Fetch the newest backup to this machine
+      ansible.builtin.fetch:
+        src: "{{ (backups.files | sort(attribute='mtime') | last).path }}"
+        dest: "{{ playbook_dir }}/../backups/"
+        flat: yes
+      when: not skip_backup and backups.files | length > 0
