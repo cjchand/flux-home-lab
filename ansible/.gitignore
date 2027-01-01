@@ -9,3 +9,6 @@ inventory/local.yml
 
 # Downloaded roles (install via requirements.yml)
 roles/artis3n.tailscale/
+
+# dqlite backups fetched by preflight-microk8s-upgrade.yml
+backups/

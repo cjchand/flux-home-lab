@@ -47,6 +47,23 @@
           group_vars/microk8s.yml to match or exceed what the nodes run.
       when: needs_upgrade
 
+    - name: Refuse to skip a minor version
+      # snap refuses a multi-minor jump for microk8s; fail here with a clear
+      # message instead of after the node has been drained.
+      ansible.builtin.assert:
+        that:
+          - (microk8s_channel.split('/')[0].split('.')[1] | int) - (current_channel.stdout.split('/')[0].split('.')[1] | int) <= 1
+        fail_msg: >-
+          Node tracks {{ current_channel.stdout }}; {{ microk8s_channel }} skips
+          a minor. Move one channel per run.
+      when: needs_upgrade
+
+    - name: Record containerd version before upgrade
+      ansible.builtin.shell: /snap/microk8s/current/bin/containerd --version | awk '{print $3}'
+      register: containerd_before
+      changed_when: false
+      when: needs_upgrade
+
     - name: Cordon node before upgrade
       ansible.builtin.command: microk8s kubectl cordon {{ inventory_hostname }}
       when: needs_upgrade
@@ -117,3 +134,29 @@
       failed_when: ready_count.stdout | int < groups['microk8s'] | length
       when: needs_upgrade
       delegate_to: "{{ groups['microk8s_primary'][0] }}"
+
+    - name: Record containerd version after upgrade
+      ansible.builtin.shell: /snap/microk8s/current/bin/containerd --version | awk '{print $3}'
+      register: containerd_after
+      changed_when: false
+      when: needs_upgrade
+
+    - name: Report containerd change
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: containerd {{ containerd_before.stdout }} -> {{ containerd_after.stdout }}"
+      when: needs_upgrade
+
+    - name: Confirm the registry mirror config survived (certs.d)
+      # Spegel writes hosts.toml files into certs.d. containerd 2.x reads the
+      # same directory, but verify rather than assume.
+      ansible.builtin.find:
+        paths: /var/snap/microk8s/current/args/certs.d
+        patterns: hosts.toml
+        recurse: yes
+      register: certsd
+      when: needs_upgrade
+
+    - name: Show registry config files
+      ansible.builtin.debug:
+        msg: "{{ certsd.files | map(attribute='path') | list }}"
+      when: needs_upgrade
