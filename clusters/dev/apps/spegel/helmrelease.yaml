@@ -8,7 +8,11 @@ spec:
   chart:
     spec:
       chart: spegel
-      version: "0.8.3"
+      # Pinned to 0.6.0, the last release that supports microk8s's containerd 1.7.
+      # 0.7.0 dropped containerd 1.7 support and 0.8.0 refuses to start on it
+      # ("containerd version 1.7.29 is too old, version 2.2 or later is required").
+      # renovate.json caps updates below 0.7.0; lift it when microk8s ships containerd 2.2+.
+      version: "0.6.0"
       sourceRef:
         kind: HelmRepository
         name: spegel
