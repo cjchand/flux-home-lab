@@ -7,7 +7,7 @@
 # upgrade" and walks the cluster *backwards*.
 #
 # snap will not skip a minor: go 1.32 -> 1.33 -> 1.34, one channel per run.
-microk8s_channel: "1.33/stable"
+microk8s_channel: "1.36/stable"
 
 # Addons managed by Ansible (microk8s built-in)
 microk8s_addons_enabled:
